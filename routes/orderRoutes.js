@@ -1,12 +1,14 @@
+
 const express = require('express');
 const router = express.Router();
 
 const Order = require('../models/Order');
+const Product = require('../models/Product');
 
 // GET all orders
 router.get('/', async (req, res) => {
     try {
-        const orders = await Order.find();
+        const orders = await Order.find().populate('products');
         res.status(200).json(orders);
     } catch (error) {
         res.status(500).json({ message: error.message });
@@ -16,7 +18,7 @@ router.get('/', async (req, res) => {
 // GET single order
 router.get('/:id', async (req, res) => {
     try {
-        const order = await Order.findById(req.params.id);
+        const order = await Order.findById(req.params.id).populate('products');
 
         if (!order) {
             return res.status(404).json({ message: 'Order not found' });
@@ -31,10 +33,47 @@ router.get('/:id', async (req, res) => {
 // CREATE order
 router.post('/', async (req, res) => {
     try {
-        const order = new Order(req.body);
+        const { userName, products } = req.body;
+
+        if (!userName || !products) {
+            return res.status(400).json({
+                message: 'userName and products are required'
+            });
+        }
+
+        // Check product availability
+        const product = await Product.findById(products);
+
+        if (!product) {
+            return res.status(404).json({
+                message: 'Product not found'
+            });
+        }
+
+        if (product.stock < 1) {
+            return res.status(400).json({
+                message: 'Product out of stock'
+            });
+        }
+
+        // Calculate total amount
+        const totalAmount = product.price;
+
+        // Create order
+        const order = new Order({
+            userName,
+            products,
+            totalAmount
+        });
+
         const savedOrder = await order.save();
 
+        // Reduce product stock
+        product.stock -= 1;
+        await product.save();
+
         res.status(201).json(savedOrder);
+
     } catch (error) {
         res.status(400).json({ message: error.message });
     }
@@ -50,10 +89,13 @@ router.put('/:id', async (req, res) => {
         );
 
         if (!updatedOrder) {
-            return res.status(404).json({ message: 'Order not found' });
+            return res.status(404).json({
+                message: 'Order not found'
+            });
         }
 
         res.status(200).json(updatedOrder);
+
     } catch (error) {
         res.status(400).json({ message: error.message });
     }
@@ -65,10 +107,15 @@ router.delete('/:id', async (req, res) => {
         const deletedOrder = await Order.findByIdAndDelete(req.params.id);
 
         if (!deletedOrder) {
-            return res.status(404).json({ message: 'Order not found' });
+            return res.status(404).json({
+                message: 'Order not found'
+            });
         }
 
-        res.status(200).json({ message: 'Order deleted successfully' });
+        res.status(200).json({
+            message: 'Order deleted successfully'
+        });
+
     } catch (error) {
         res.status(500).json({ message: error.message });
     }
